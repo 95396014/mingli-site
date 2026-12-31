@@ -127,7 +127,7 @@ export function calculateBazi({
   calendar = 'solar', // 'solar' 公历 / 'lunar' 农历
   lunarLeap = false, // 农历是否闰月（calendar=lunar 时生效）
   dstSwitch = 'auto', // 'auto' 自动识别中国夏令时; 'on' 强制加 1h; 'off' 关闭
-  zaoWanZi = false,   // true=启用"早子时/晚子时"流派：23-0 点(晚子时)日柱换为次日; false=23 点仍用当日日柱
+  zaoWanZi = false,   // false=早晚子时OFF（23点换日：日柱用次日，时干按次日日干起子时）；true=早晚子时ON（传统夜子时：日柱用当日，时干按次日日干起子时）
   name = '', genderText = '', birthdayRemark = '', place = '',
 }) {
   // ====== Step 1：按日历类型把输入先转成公历 Date（本地时间字面值） ======
@@ -156,52 +156,11 @@ export function calculateBazi({
   const tzAdjustMin = (lngVal - 120) * 4
   d.setMinutes(d.getMinutes() + tzAdjustMin)
 
-  // ====== Step 4：早晚子时（对 23:00-23:59 晚子时的日柱/时柱处理流派切换）======
-  // lunar-javascript 对 23 点的默认行为：日柱保留当天，但时柱天干按下一天的日干推（= "夜子时" 流派，也是当今多数软件的默认）。
-  // 这就是为什么 zaWanZi=false 下己卯日 23:30 会得到 己卯日 + 丙子时（庚日→丙子，庚是己卯的次日日干）。
-  //
-  // 我们在 zaWanZi=true（启用"晚子时流派=换日"）时想要的是：
-  //   - 日柱换为次日（庚辰→辛巳）
-  //   - 但时柱天干必须按"换日前的当日日干"（也就是庚辰日干，而非辛巳的下一天壬午日干）
-  //     去推子时，即乙庚丙作初→丙子。
-  // 若只简单把日期 +1 再送入 lunar，lunar 会对 23 点再次按下一天日干推时干，
-  // 等于"累计 shift 了两天"（庚辰→辛巳→壬午），导致时干错一位。
-  // 因此：
-  //   A. zaWanZi=true + 23 点：先记录 shift 前日干 → d+1 → 然后用"原日干+子"手动覆写时柱。
-  //   B. zaWanZi=false + 23 点：同样用"次日日干+子"手动覆写时柱，绕开 lunar 内部不透明逻辑，
-  //      保证与用户实测（己卯→丙子）完全一致且版本升级不回归。
-  //   C. 00~22 点：保持 lunar 默认（lunar 对这一时段行为与五鼠遁完全吻合）。
+  // ====== Step 4：早晚子时（23:00-23:59 日柱与时柱处理）======
+  // 保持出生时刻 d 不变，确保年柱、月柱严格按节气精确时刻划分，不因 23 点换日误跨节气。
+  //   A. 早晚子时 OFF (zaoWanZi=false，23 点换日)：日柱用次日（d + 1 天），并按该次日日干通过五鼠遁起子时。
+  //   B. 早晚子时 ON  (zaoWanZi=true，传统夜子时)：日柱保持当日不变，五鼠遁起子时临时取当日 + 1 天的日干。
   const birthForYun = new Date(d)
-  const h = d.getHours()
-  let wanZiShifted = false
-  let timePillarOverridden = false
-  let overrideGan = '', overrideZhi = ''
-
-  if (h === 23) {
-    // 先取"当前 d"的日柱干支（= zaWanZi=false 模式下应该展示的日柱）
-    const s0 = Solar.fromDate(d)
-    const ec0 = s0.getLunar().getEightChar()
-    const todayGan = ec0.getDayGan()
-    // zaWanZi=true：日柱要 shift 一天，时柱按今天日干算子时
-    // zaWanZi=false：日柱不 shift，时柱按"今天次日干"算子时（= lunar 默认的"夜子时=次日日干算子"）
-    let ganForZi = ''
-    if (!!zaoWanZi) {
-      ganForZi = todayGan             // 换日了，但时干仍用原来的当天日干（早子时派）
-      d.setDate(d.getDate() + 1)
-      wanZiShifted = true
-    } else {
-      // 找 todayGan 的下一个日干
-      const i = (GAN.indexOf(todayGan) + 1) % 10
-      ganForZi = GAN[i]
-    }
-    // 五鼠遁：求指定日干 + 子时 的时干
-    const startMap = { 甲:'甲', 己:'甲', 乙:'丙', 庚:'丙', 丙:'戊', 辛:'戊', 丁:'庚', 壬:'庚', 戊:'壬', 癸:'壬' }
-    const startIdx = GAN.indexOf(startMap[ganForZi])
-    overrideGan = GAN[(startIdx + 0) % 10]   // zhiIdx(子) = 0
-    overrideZhi = '子'
-    timePillarOverridden = true
-  }
-
   const solar = Solar.fromDate(d)
   const lunar = solar.getLunar()
   const ec = lunar.getEightChar()
@@ -215,10 +174,22 @@ export function calculateBazi({
   let timeGan = ec.getTimeGan()
   let timeZhi = ec.getTimeZhi()
 
-  // 对于 23:00-23:59，直接用我们手动按五鼠遁算好的时柱覆写，彻底绕开 lunar 内部 shift 细节
-  if (timePillarOverridden) {
-    timeGan = overrideGan
-    timeZhi = overrideZhi
+  let wanZiShifted = false
+  if (d.getHours() >= 23) {
+    const nextDayDate = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1, 12, 0, 0)
+    const nextDayEc = Solar.fromDate(nextDayDate).getLunar().getEightChar()
+    const nextDayGan = nextDayEc.getDayGan()
+    const nextDayZhi = nextDayEc.getDayZhi()
+
+    if (!zaoWanZi) {
+      dayGan = nextDayGan
+      dayZhi = nextDayZhi
+      wanZiShifted = true
+    }
+
+    const startMap = { 甲:'甲', 己:'甲', 乙:'丙', 庚:'丙', 丙:'戊', 辛:'戊', 丁:'庚', 壬:'庚', 戊:'壬', 癸:'壬' }
+    timeGan = startMap[nextDayGan]
+    timeZhi = '子'
   }
 
   const pillars = [
