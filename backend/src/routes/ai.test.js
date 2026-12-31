@@ -54,3 +54,12 @@ test('其他梅花问题要求不补造事实，信息不足时不强断应期',
   assert.match(prompt, /信息不足.*无法判断/)
   assert.match(prompt, /已结束.*不推算.*未来应期/)
 })
+
+test('八字提示词包含十神生克校验与多小问逐条作答要求', async t => {
+  const { calls } = await request(t, bazi('甲辰'))
+  const prompt = calls[0].arguments[1].messages[0].content
+  assert.match(prompt, /十神生克校验/)
+  assert.match(prompt, /无官杀.*制.*劫.*无劫财夺财|无官杀.*无劫财夺财/)
+  assert.match(prompt, /逐条/)
+  assert.match(prompt, /漏答最后一问|不遗漏/)
+})

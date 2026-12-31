@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { calculateBazi } from './bazi.js'
+import { calculateBazi, yongShenOf } from './bazi.js'
 
 const beijing = { year: 2000, month: 1, day: 1, hour: 12, lng: 116.4074, place: '北京' }
 
@@ -46,4 +46,12 @@ test('早晚子时 OFF 跨年边界且不提前节气月柱：2000-01-05 23:30 �
 
   const beforeJieQi = calculateBazi({ year: 2000, month: 1, day: 5, hour: 23, minute: 30, lng: 120, gender: 0, zaoWanZi: false })
   assert.equal(beforeJieQi.pillars[1].ganzhi, '丙子')
+})
+
+test('静态用神：总分中和但某五行全局占比偏高（如木占 47%）时，不套用财印并喜模板', () => {
+  const res = yongShenOf('中和', '木', '火', {}, { 木: 0.47, 火: 0.25, 土: 0.13, 金: 0.05, 水: 0.10 })
+  assert.ok(!res.xi.some(item => item.includes('印')), `印星不应再作喜神: ${res.xi}`)
+  assert.ok(res.yong.some(item => item.includes('官杀')), `应取官杀制旺: ${res.yong}`)
+  assert.ok(res.ji.some(item => item.includes('比劫') || item.includes('印')), `应忌比劫或印枭助旺: ${res.ji}`)
+  assert.match(res.note, /47%/)
 })

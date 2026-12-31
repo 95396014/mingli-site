@@ -282,8 +282,8 @@ export function calculateBazi({
 
   // 格局：以月令为核心，看月令藏干 + 天干透出
   const gejuInfo = gejuOf(yearGan, monthGan, monthZhi, dayGan, timeGan, yearZhi, dayZhi, timeZhi)
-  // 用神喜忌：基于日主旺衰做基础判断（简化版，够用）
-  const yongShen = yongShenOf(wangLevel, meWX, monthWX, shiShenCount)
+  // 用神喜忌：基于日主旺衰、月令与全局五行占比做基础判断
+  const yongShen = yongShenOf(wangLevel, meWX, monthWX, shiShenCount, wxPercent)
 
   // 大运 & 流年（手动计算，确保与传统排盘一致）
   const { qiYunSui, qiYunMonths, daYunList } = calculateDaYun({
@@ -494,9 +494,17 @@ function gejuOf(yearGan, monthGan, monthZhi, dayGan, timeGan, yearZhi, dayZhi, t
   }
 }
 
-// 用神喜忌：基于日主旺衰 + 月令
+function tenGodOfWX(meWX, targetWX) {
+  if (targetWX === meWX) return '比劫'
+  if (SHENG_KE[meWX].beSheng === targetWX) return '印枭'
+  if (SHENG_KE[meWX].sheng === targetWX) return '食伤'
+  if (SHENG_KE[meWX].ke === targetWX) return '财星'
+  return '官杀'
+}
+
+// 用神喜忌：基于日主旺衰 + 月令 + 全局五行占比
 // 返回 { yong, xi, ji, note }
-function yongShenOf(wangLevel, meWX, monthWX, shiShenCount) {
+export function yongShenOf(wangLevel, meWX, monthWX, shiShenCount, wxPercent = {}) {
   // 同类=比劫；生我=印枭；我生=食伤；我克=财；克我=官杀
   let yong = [], xi = [], ji = []
   let note = ''
@@ -513,11 +521,35 @@ function yongShenOf(wangLevel, meWX, monthWX, shiShenCount) {
     ji   = ['官杀（克身）', '食伤（泄身）', '财星（耗身）']
     note = `日主${meWX}${wangLevel}，当以生扶为先：首取印枭生身为用神，比劫帮身为喜；忌见官杀来克、食伤泄气、财星耗身，则雪上加霜。`
   } else {
-    // 中和：一般取月令相关为用，或财官印俱全取清者
-    yong = [monthWX ? `月令${monthWX}（顺势）` : '官杀 / 财星']
-    xi   = ['财星（流通）', '印星（护身）']
-    ji   = ['偏气过多 / 战克太烈']
-    note = `日主${meWX}中和，无大过不及，宜取月令顺势而用；局中以流通平衡为贵，喜财官印相辅，忌偏气独旺或刑冲战克。`
+    // 中和：先检查是否存在全局占比明显偏高（>= 38%）的五行，避免因月令克泄压分而误套用财印并喜模板
+    const entries = Object.entries(wxPercent || {})
+    entries.sort((a, b) => b[1] - a[1])
+    const [dominantWX, maxPct = 0] = entries[0] || []
+
+    if (dominantWX && maxPct >= 0.38) {
+      const pctText = `${Math.round(maxPct * 100)}%`
+      if (dominantWX === meWX) {
+        yong = ['官杀（制旺）']
+        xi   = ['食伤（泄旺）', '财星（耗旺）']
+        ji   = ['比劫（助旺）', '印枭（生旺）']
+        note = `日主${meWX}虽因月令${monthWX || ''}克泄使总分呈中和，但全局${dominantWX}占比达 ${pctText} 明显偏旺，不宜套用财印并喜模板；当以官杀制旺、食伤泄秀、财星耗旺为宜，忌再见比劫印枭助旺。`
+      } else {
+        const keGod = tenGodOfWX(meWX, SHENG_KE[dominantWX].beKe)
+        const xieGod = tenGodOfWX(meWX, SHENG_KE[dominantWX].sheng)
+        const domGod = tenGodOfWX(meWX, dominantWX)
+        const shengGod = tenGodOfWX(meWX, SHENG_KE[dominantWX].beSheng)
+        yong = [`${keGod}（制${dominantWX}）`]
+        xi   = [`${xieGod}（泄${dominantWX}）`]
+        ji   = [`${domGod}（${dominantWX}过旺）`, `${shengGod}（生${dominantWX}）`]
+        note = `日主${meWX}虽总分呈中和，但全局${dominantWX}占比达 ${pctText} 明显偏旺，不宜套用财印并喜模板；当以${keGod}制${dominantWX}、${xieGod}泄${dominantWX}为宜，忌再助长${dominantWX}。`
+      }
+    } else {
+      // 普通中和：一般取月令相关为用，或财官印俱全取清者
+      yong = [monthWX ? `月令${monthWX}（顺势）` : '官杀 / 财星']
+      xi   = ['财星（流通）', '印星（护身）']
+      ji   = ['偏气过多 / 战克太烈']
+      note = `日主${meWX}中和，无大过不及，宜取月令顺势而用；局中以流通平衡为贵，喜财官印相辅，忌偏气独旺或刑冲战克。`
+    }
   }
   // 调候：如果月支是冬夏，则水火既济优先（简单版）
   if (monthWX === '水' || monthWX === '火') {
