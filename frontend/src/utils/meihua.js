@@ -4,6 +4,7 @@ export const WX_CLASS = { 金:'wx-jin', 木:'wx-mu', 水:'wx-shui', 火:'wx-huo'
 
 import { GAN_WUXING, ZHI_WUXING } from './bazi.js'
 import { Solar, Lunar } from 'lunar-javascript'
+import zhouyi64 from './zhouyi64.json' with { type: 'json' }
 
 // 八卦
 // lines 索引 0=初爻（下）、1=二爻、2=三爻（上）
@@ -44,37 +45,18 @@ const _ORD = [
   [5,2,61,'风泽中孚'],   [4,7,62,'雷山小过'],   [6,3,63,'水火既济'],   [3,6,64,'火水未济'],
 ]
 export const HEXAGRAMS = _ORD.map(([up, down, no, name]) => {
-  const upG = BAGUA_BY_ID[up]
-  const downG = BAGUA_BY_ID[down]
-  const lines = []
-  for (let i = 1; i <= 6; i++) lines.push({ n:i, text:`第${i}爻：详见《周易》原文`, xiang:`象曰：爻${i}` })
-  // 卦名 + 大象（精简）
-  const xiangFull = `${upG.nature}${upG.nature===downG.nature?'洊':(downG.nature)}，${name}；君子以见善则迁，有过则改。`
+  const entry = zhouyi64[String(no)]
   return {
-    no, up, down, name,
-    judgment: '元亨利贞（详见《周易》原文）',
-    tuan: `《彖》曰：${name}，刚柔相摩，八卦相荡。`,
-    xiang: xiangFull,
-    lines,
+    no,
+    up,
+    down,
+    name,
+    judgment: entry?.judgment || '',
+    tuan: entry?.tuan || '',
+    xiang: entry?.xiang || '',
+    lines: Array.isArray(entry?.lines) ? entry.lines : [],
   }
 })
-// 重写乾坤两卦核心爻辞
-HEXAGRAMS.find(h => h.no === 1).lines = [
-  { n:1,text:'潜龙勿用。',xiang:'潜龙勿用，阳在下也。' },
-  { n:2,text:'见龙在田，利见大人。',xiang:'见龙在田，德施普也。' },
-  { n:3,text:'君子终日乾乾，夕惕若，厉无咎。',xiang:'终日乾乾，反复道也。' },
-  { n:4,text:'或跃在渊，无咎。',xiang:'或跃在渊，进无咎也。' },
-  { n:5,text:'飞龙在天，利见大人。',xiang:'飞龙在天，大人造也。' },
-  { n:6,text:'亢龙有悔。',xiang:'亢龙有悔，盈不可久也。' },
-]
-HEXAGRAMS.find(h => h.no === 2).lines = [
-  { n:1,text:'履霜，坚冰至。',xiang:'履霜坚冰，阴始凝也。' },
-  { n:2,text:'直方大，不习无不利。',xiang:'六二之动，直以方也。' },
-  { n:3,text:'含章可贞，或从王事，无成有终。',xiang:'含章可贞，以时发也。' },
-  { n:4,text:'括囊，无咎无誉。',xiang:'括囊无咎，慎不害也。' },
-  { n:5,text:'黄裳元吉。',xiang:'黄裳元吉，文在中也。' },
-  { n:6,text:'龙战于野，其血玄黄。',xiang:'龙战于野，其道穷也。' },
-]
 export const HEX_LOOKUP = Object.fromEntries(HEXAGRAMS.map(h => [`${h.up}-${h.down}`, h]))
 export function lookupHex(up, down) { return HEX_LOOKUP[`${up}-${down}`] || null }
 
