@@ -655,7 +655,7 @@ export default function Bazi() {
             <div className="bg-ink-50 rounded px-2 py-1.5"><span className="text-ink-500">日历：</span>{result.meta.calendar==='lunar' ? '农历'+(result.meta.lunarLeap?'（闰）':'') : '公历'}</div>
             <div className="bg-ink-50 rounded px-2 py-1.5"><span className="text-ink-500">夏令时：</span>{result.meta.dstApplied ? `已还原 (${result.dstAdjustMin}分)` : (result.meta.dstSwitch==='off'?'关闭':'未启用')}</div>
             <div className="bg-ink-50 rounded px-2 py-1.5"><span className="text-ink-500">真太阳时：</span>{result.trueSolar}（经度 {result.meta.lng}°，修正 {result.tzAdjustMin>=0?'+':''}{result.tzAdjustMin}分）</div>
-            <div className="bg-ink-50 rounded px-2 py-1.5"><span className="text-ink-500">起运：</span>{result.qiYunSui}岁 · {result.qiYunDate}</div>
+            <div className="bg-ink-50 rounded px-2 py-1.5"><span className="text-ink-500">起运：</span>{result.qiYunAgeText} · {result.qiYunDate}</div>
             <div className="bg-ink-50 rounded px-2 py-1.5 col-span-2"><span className="text-ink-500">月令：</span>{result.monthWX} · 坐{result.wangStatus.label} &nbsp;|&nbsp; 节气：{result.solarTerm || '-'} &nbsp;|&nbsp; 下一节气：{result.nextSolarTerm || '-'}（{result.nextSolarTermDate || '-'}）</div>
           </div>
         </div>
@@ -797,7 +797,7 @@ export default function Bazi() {
         <div className="paper-card p-4 mb-3">
           <div className="flex items-center justify-between mb-3">
             <div className="font-song font-bold text-[15px] text-ink-900"><span className="tag wx-shui">大运 · 流年</span></div>
-            <div className="text-[11px] text-ink-500">{result.qiYunSui}岁起运 · 每十年一换</div>
+            <div className="text-[11px] text-ink-500">{result.qiYunAgeText}起运 · 每十年一换</div>
           </div>
           <div className="space-y-2.5">
             {result.daYunList.map(dy => (

@@ -171,6 +171,7 @@ export function calculateBazi({
   //   B. zaWanZi=false + 23 点：同样用"次日日干+子"手动覆写时柱，绕开 lunar 内部不透明逻辑，
   //      保证与用户实测（己卯→丙子）完全一致且版本升级不回归。
   //   C. 00~22 点：保持 lunar 默认（lunar 对这一时段行为与五鼠遁完全吻合）。
+  const birthForYun = new Date(d)
   const h = d.getHours()
   let wanZiShifted = false
   let timePillarOverridden = false
@@ -314,12 +315,11 @@ export function calculateBazi({
   const yongShen = yongShenOf(wangLevel, meWX, monthWX, shiShenCount)
 
   // 大运 & 流年（手动计算，确保与传统排盘一致）
-  const { qiYunAge, daYunList } = calculateDaYun({
-    yearGan, monthGan, monthZhi, dayGan, gender, birthDate: d
+  const { qiYunSui, qiYunMonths, daYunList } = calculateDaYun({
+    monthGan, monthZhi, gender, birthDate: birthForYun
   })
-  const qiYunSui = Math.max(1, Math.round(qiYunAge))
-  const qiYunYear = Math.round(d.getFullYear() + qiYunAge)
-  const qiYunDate = `${qiYunYear} 年起运`
+  const qiYunAgeText = `${qiYunSui}岁${qiYunMonths ? `${qiYunMonths}个月` : ''}`
+  const qiYunDate = `${daYunList[0].startYear} 年起运`
 
   // 华盖贵人
   const huaGai = getHuaGai(yearZhi, dayZhi, monthZhi)
@@ -354,7 +354,7 @@ export function calculateBazi({
     dayKong, yearKong,
     shiShenCount,
     geju: gejuInfo, yongShen: yongShen,
-    qiYunSui, qiYunDate,
+    qiYunSui, qiYunAgeText, qiYunDate,
     daYunList,
     huaGai,
     solarTerm: getSolarTermOfDate(d),
@@ -568,52 +568,13 @@ export const HUA_GAI_MAP = {
 }
 
 // 生成大运列表（手动计算，确保与传统排盘一致）
-export function calculateDaYun({ yearGan, monthGan, monthZhi, dayGan, gender, birthDate }) {
-  // 传统规则：阳年男顺排，阳年女逆排；阴年男逆排，阴年女顺排
-  // 甲丙戊庚壬为阳干，乙丁己辛癸为阴干
-  const yangGans = ['甲','丙','戊','庚','壬']
-  const isYangYear = yangGans.includes(yearGan)
-  // gender: 0=男, 1=女
-  // 阳男阴女 → 顺排
-  // 阴男阳女 → 逆排
-  const isShun = (isYangYear && gender === 0) || (!isYangYear && gender === 1)
-
-  // 起运年龄：出生到最近节气的天数 / 3（3天=1岁，1天=4个月，1时辰=10天）
-  // 顺排（阳男阴女）：出生到下一个节的时间差 ÷ 3
-  // 逆排（阴男阳女）：出生到上一个节的时间差 ÷ 3
-  let qiYunAge = 1
-  try {
-    const lunar = Solar.fromDate(birthDate).getLunar()
-    const jq = lunar.getJieQi?.()
-    const jqSolar = jq?.getSolar?.()
-    const birthMs = birthDate.getTime()
-    let diffMs = 0, diffDays = 0
-    if (isShun) {
-      // 顺排：出生到下一个节气
-      const nextJq = lunar.getNextJieQi?.()
-      if (nextJq) {
-        const nextSolar = nextJq.getSolar()
-        const ny = nextSolar.getYear(), nm = nextSolar.getMonth()-1, nd = nextSolar.getDay()
-        const nh = nextSolar.getHour?.() || 0, nmin = nextSolar.getMinute?.() || 0
-        const nextMs = new Date(ny, nm, nd, nh, nmin).getTime()
-        diffMs = nextMs - birthMs
-        diffDays = diffMs / (1000 * 60 * 60 * 24)
-      }
-    } else {
-      // 逆排：出生到上一个节气
-      if (jqSolar) {
-        const jy = jqSolar.getYear(), jm = jqSolar.getMonth()-1, jd = jqSolar.getDay()
-        const jh = jqSolar.getHour?.() || 0, jmin = jqSolar.getMinute?.() || 0
-        const jqMs = new Date(jy, jm, jd, jh, jmin).getTime()
-        diffMs = birthMs - jqMs
-        diffDays = diffMs / (1000 * 60 * 60 * 24)
-      }
-    }
-    if (diffDays > 0) {
-      qiYunAge = diffDays / 3 // 3天 = 1岁
-      if (qiYunAge < 0) qiYunAge = 1
-    }
-  } catch(e) { /* fallback */ }
+export function calculateDaYun({ monthGan, monthZhi, gender, birthDate }) {
+  // getYun 只取前后「节」，不取中气；流派 2 按分钟折算，三天为一岁。
+  const yun = Solar.fromDate(birthDate).getLunar().getEightChar().getYun(gender === 0 ? 1 : 0, 2)
+  const isShun = yun.isForward()
+  const qiYunSui = yun.getStartYear()
+  const qiYunMonths = yun.getStartMonth()
+  const firstYear = yun.getStartSolar().getYear()
 
   // 大运排列：从月柱开始，顺排取下一个干支，逆排取上一个干支
   const ganIdx = GAN.indexOf(monthGan)
@@ -631,25 +592,20 @@ export function calculateDaYun({ yearGan, monthGan, monthZhi, dayGan, gender, bi
 
   for (let i = 0; i < 10; i++) {
     const gz = GAN[curGanIdx] + ZHI[curZhiIdx]
-    const startAge = Math.max(1, Math.round(qiYunAge + i * 10))
+    const startAge = qiYunSui + i * 10
     const endAge = startAge + 9
 
     // 计算流年
-    const startYear = Math.round(birthDate.getFullYear() + qiYunAge + i * 10)
-    const liuNian = []
-    // 流年干支从大运起运年份对应的干支开始逐年顺排
-    // 先算大运起运年的干支：以 birthYear + qiYunAge 作近似，再按顺序排
-    let liuGanIdx = curGanIdx
-    let liuZhiIdx = curZhiIdx
-    for (let j = 0; j < 10; j++) {
-      liuNian.push({
-        year: startYear + j,
-        ganzhi: GAN[liuGanIdx] + ZHI[liuZhiIdx],
-        age: startAge + j
-      })
-      liuGanIdx = (liuGanIdx + 1) % 10
-      liuZhiIdx = (liuZhiIdx + 1) % 12
-    }
+    const startYear = firstYear + i * 10
+    const liuNian = Array.from({ length: 10 }, (_, j) => {
+      const year = startYear + j
+      const offset = year - 4
+      return {
+        year,
+        ganzhi: GAN[(offset % 10 + 10) % 10] + ZHI[(offset % 12 + 12) % 12],
+        age: year - birthDate.getFullYear() + 1
+      }
+    })
 
     daYunList.push({
       idx: i,
@@ -671,7 +627,7 @@ export function calculateDaYun({ yearGan, monthGan, monthZhi, dayGan, gender, bi
     }
   }
 
-  return { qiYunAge, daYunList }
+  return { qiYunSui, qiYunMonths, daYunList }
 }
 
 // 获取华盖贵人

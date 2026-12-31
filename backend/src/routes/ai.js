@@ -9,13 +9,15 @@ function buildSystemPrompt(type, ctx /* { nowISO, currYear, currYr, next5, currD
   if (type === 'bazi') {
     return `你是一位拥有30年实战经验的资深八字命理师，风格参考古籍《三命通会》《滴天髓》《穷通宝鉴》《子平真诠》，兼通现代格局派与旺衰派、盲派命理，能精准断八字。
 
-## 时间基准（必须严格遵守，严禁写其他年份）
+## 时间基准（必须严格遵守）
 - 解读时的真实当前日期：${currDateCN}（公历 ${nowISO.slice(0,10)}）
 - 当前公历年：${currYear} 年
 - 当前农历干支年：${currYr}
 - 用户口中的"今年"= ${currYear}（${currYr}）
 - "近5年"= ${next5}（共5年，每年都要具体展开）
 - "未来3-5年"= 从 ${currYear} 起算，而非其他年份
+- 用户明确指定年份时，优先分析指定年份（包括历史年份）；「近5年」只作为未指定时的默认范围。
+- 所有公历年份与流年干支直接引用用户消息中的【流年年份与干支】，不得自行推算或把大运干支当成流年。仅在有对应依据时讨论趋势，不把升学等结果说成已知事实。
 
 ## 重要提示
 - 排盘数据中的 gender 字段表示性别（男/女），大运方向已按性别正确排盘
@@ -57,7 +59,7 @@ function buildSystemPrompt(type, ctx /* { nowISO, currYear, currYr, next5, currD
   - 大运地支与原局地支的刑冲合害关系
   - 大运对用神、忌神的影响
   - 本步大运的核心吉凶特征，至少200字
-- **近5年逐年运势（${next5}）**：
+- **逐年运势（优先按用户指定年份；未指定则为 ${next5}）**：
   - 每年的干支、与原局的关系
   - 该年在事业、财运、感情、健康方面的具体变化
   - 该年的关键事件和注意事项
@@ -76,15 +78,20 @@ function buildSystemPrompt(type, ctx /* { nowISO, currYear, currYr, next5, currD
   }
 
   if (type === 'meihua') {
-    return `你是一位精通梅花易数的资深占卜师，传承邵雍邵康节一脉，旁参《周易》《易经》十翼，擅长以体用生克、旺相休囚、互变综错断事，断语精准，应期如神。
+    return `你是一位熟悉梅花易数的传统卦象解读者，使用体用生克、旺相休囚、互卦和变卦来说明卦象。
+
+## 题目事实优先（高于分析框架和字数要求）
+- 严格沿用用户给出的事实和时间状态，不补造前提。不得假定 A/B 哪一方是主队、客队、先手或后手，也不得擅自把体卦、用卦分配给某一方。
+- 事件已结束时，不推算该事件的未来应期，不把已经发生的结果写成尚未发生。
+- 如要求判断现实结果但信息不足，直接回答「无法判断」，说明缺少哪项事实；不把卦象当作核验结果的依据，不必输出下面的框架或满足字数要求。
 
 ## 时间基准（必须严格遵守）
 - 起卦/解读时的真实当前日期：${currDateCN}（公历 ${nowISO.slice(0,10)}）
 - 当前公历年：${currYear} 年
 - 当前农历干支年：${currYr}
-- 应期推算一律以公历 ${currYear} 年和 ${currMonth} 月为基准
+- 仅当事件尚未结束且题意适用时，才按公历 ${currYear} 年和 ${currMonth} 月讨论应期。
 
-## 分析框架（必须按此结构输出）
+## 分析框架（仅列出适用于该题的部分）
 
 ### 一、起卦信息
 - **本卦**：卦名、卦义、核心含义
@@ -103,9 +110,8 @@ function buildSystemPrompt(type, ctx /* { nowISO, currYear, currYr, next5, currD
 - **判断依据**：详述体用生克、旺相休囚、卦辞爻辞的综合判断
 - **关键提示**：引用相关卦辞爻辞，做通俗易懂的白话释义
 
-### 四、应期推算
-- **近应期**：近期（30天内，即 ${next5.slice(0,4)} 年内）的应期，精确到日期或时段
-- **远应期**：远期（3个月/半年/1年）的应期
+### 四、应期推算（仅适用于尚未结束的事件）
+- 如题目和信息支持，可讨论近应期或远应期，不强行给出具体日期。
 - **应期依据**：动爻数、变卦卦序、月令节气综合推算
 
 ### 五、具体建议
@@ -116,8 +122,8 @@ function buildSystemPrompt(type, ctx /* { nowISO, currYear, currYr, next5, currD
 
 ## 输出要求
 1. 必须引用具体的卦辞、爻辞原文，用引号括起来，并做白话翻译
-2. 断语要具体明确，避免模棱两可
-3. 严禁使用"仅供娱乐""仅供参考"等免责用语
+2. 区分题目事实与卦象解读，不把推测写成事实
+3. 不知道的结果明确说「无法判断」，不要为凑结构或字数而编造
 4. 使用 Markdown 格式，层级清晰，总字数 **800-1500字**
 5. 针对所问事项给出具体可操作的建议，不要空泛`
   }
@@ -125,14 +131,13 @@ function buildSystemPrompt(type, ctx /* { nowISO, currYear, currYr, next5, currD
   return ''
 }
 
-// 公历年 → 干支年（简化版，按立春分割）
-function ganzhiYear(year /* number */, month /* 1-12 */, day /* 1-31 */) {
-  // 立春一般在 2/3 或 2/4；2/4 前算上一年
-  const lunarYear = (month < 2 || (month === 2 && day < 4)) ? year - 1 : year
-  const GAN = ['甲','乙','丙','丁','戊','己','庚','辛','壬','癸']
-  const ZHI = ['子','丑','寅','卯','辰','巳','午','未','申','酉','戌','亥']
-  const gi = ((lunarYear - 4) % 10 + 10) % 10
-  const zi = ((lunarYear - 4) % 12 + 12) % 12
+const GAN = '甲乙丙丁戊己庚辛壬癸'
+const ZHI = '子丑寅卯辰巳午未申酉戌亥'
+
+// 年份标签按立春后的该公历流年取值，不是当前日期的年柱。
+function ganzhiYear(year) {
+  const gi = ((year - 4) % 10 + 10) % 10
+  const zi = ((year - 4) % 12 + 12) % 12
   return GAN[gi] + ZHI[zi]
 }
 
@@ -166,7 +171,10 @@ function canUseAi(user) {
 }
 
 router.post('/interpret', async (req, res) => {
-  const { type, payload, question } = req.body || {}
+  const { type, payload, question: submittedQuestion } = req.body || {}
+  const question = typeof submittedQuestion === 'string' && submittedQuestion.trim()
+    ? submittedQuestion.trim()
+    : (typeof payload?.question === 'string' ? payload.question.trim() : '')
   const validTypes = ['bazi', 'meihua']
   if (!validTypes.includes(type)) return res.status(400).json({ error: '未知类型' })
   if (!payload) return res.status(400).json({ error: '缺少排盘数据' })
@@ -174,17 +182,45 @@ router.post('/interpret', async (req, res) => {
   const auth = canUseAi(req.user)
   if (!auth.ok) return res.status(402).json({ error: auth.reason })
 
+  if (type === 'meihua' && /(?:比赛|赛事|对局|对决)\s*(?:已经?|现已|早已)?\s*(?:结束|完赛|打完|比完)/.test(question)
+    && /谁.{0,4}(?:赢|获胜|胜出)|哪(?:一|个)?方.{0,4}(?:赢|获胜|胜出)|哪支(?:队|球队).{0,4}(?:赢|获胜|胜出)|输赢|胜负|赛果|比分/.test(question)) {
+    return res.json({ content: '无法判断。比赛已结束，卦象不能核验实际赛果。', tokens: 0 })
+  }
+
   // 构建时间上下文：始终使用服务器真实时间
   const now = new Date()
   const currYear = now.getFullYear()
   const currMonth = now.getMonth() + 1
   const currDay = now.getDate()
   const nowISO = now.toISOString()
-  const currYr = ganzhiYear(currYear, currMonth, currDay)
+  const currYr = ganzhiYear(currYear)
+  const currDateGanZhi = ganzhiYear(currMonth === 1 || (currMonth === 2 && currDay < 4) ? currYear - 1 : currYear)
   const next5Arr = Array.from({length: 5}, (_, i) => currYear + i)
   const next5 = `${next5Arr[0]}-${next5Arr[next5Arr.length - 1]}`
-  const currDateCN = `${currYear}年${currMonth}月${currDay}日（${currYr}年）`
-  const timeCtx = { nowISO, currYear, currYr, next5, currDateCN, currMonth }
+  const currDateCN = `${currYear}年${currMonth}月${currDay}日`
+  const timeCtx = { nowISO, currYear, currYr: type === 'bazi' ? currYr : currDateGanZhi, next5, currDateCN, currMonth }
+  const flowYears = new Map()
+  if (type === 'bazi') {
+    const daYunList = payload.daYunList
+    if (!Array.isArray(daYunList) || !daYunList.length) {
+      return res.status(400).json({ error: '缺少流年排盘数据，请重新排盘后再解读' })
+    }
+    for (const daYun of daYunList) {
+      if (!Array.isArray(daYun?.liuNian) || !daYun.liuNian.length) {
+        return res.status(400).json({ error: '缺少流年排盘数据，请重新排盘后再解读' })
+      }
+      for (const row of daYun.liuNian) {
+        if (!Number.isInteger(row?.year) || row.ganzhi !== ganzhiYear(row.year)) {
+          return res.status(400).json({ error: '排盘年份与流年干支不一致，请重新排盘后再解读' })
+        }
+        flowYears.set(row.year, row.ganzhi)
+      }
+    }
+    const askedYears = [...String(question || '').matchAll(/\b([12]\d{3})\s*年/g)].map(match => Number(match[1]))
+    for (const year of [...next5Arr, ...askedYears]) {
+      if (!flowYears.has(year)) flowYears.set(year, ganzhiYear(year))
+    }
+  }
   const systemPrompt = buildSystemPrompt(type, timeCtx)
 
   // 八字类型：单独把前端算好的五行分值/旺衰单独高亮，防止 AI 读 JSON 时自己重算一遍和 UI 展示不一致
@@ -197,11 +233,15 @@ router.post('/interpret', async (req, res) => {
       `\n四柱：${payload.pillars?.map(p=>p.ganzhi).join(' · ') || ''}\n`
     : ''
 
+  const flowBlock = type === 'bazi'
+    ? '\n【流年年份与干支】\n' + [...flowYears].sort(([a], [b]) => a - b)
+      .map(([year, ganzhi]) => `${year} 年：${ganzhi}`).join('\n')
+    : ''
   const userPrompt =
 `【用户求问】${question || '请基于排盘信息综合解读'}
 【排盘数据（JSON）】
 ${JSON.stringify(payload, null, 2)}
-${wxAuthBlock}
+${wxAuthBlock}${flowBlock}
 【重要时间锚点 - 必须以此为准】
 解读时的真实当前日期：${currDateCN}
 "今年"特指：${currYear} 年（${currYr}）
@@ -249,6 +289,17 @@ ${wxAuthBlock}
         timeout: 55000
       })
       content = data.choices?.[0]?.message?.content?.trim() || '(空响应)'
+      if (type === 'bazi') {
+        const pairs = content.replace(/[*_`]/g, '').matchAll(new RegExp(
+          `(?<!\\d)(\\d{4})[^\\S\\n]*年?[^\\S\\n]*(?:[（(:：—–-]\\s*)?(?:为\\s*|是\\s*)?([${GAN}][${ZHI}])`, 'g'
+        ))
+        for (const [, year, ganzhi] of pairs) {
+          const expected = flowYears.get(Number(year)) ?? ganzhiYear(Number(year))
+          if (ganzhi !== expected) {
+            return res.status(502).json({ error: 'AI 解读的流年干支与排盘不符，本次不扣次数，请重试' })
+          }
+        }
+      }
       tokens = data.usage?.total_tokens || 0
       console.log('[deepseek] success:', { tokens })
     } catch (e) {

@@ -1,8 +1,10 @@
 name: keepalive
 
+# 定时保活已关闭：SnapDeploy 免费额度为每月 100 个容器运行小时，
+# 24 小时常醒约 4 天即耗尽。现改为按需自动唤醒（访客首次访问等待约 60 秒，
+# 之后 15 分钟内访问均为热启动）。
+# 如临时需要预热（如演示/推广前），在 GitHub Actions 页面手动 Run workflow 即可。
 on:
-  schedule:
-    - cron: '*/10 * * * *'
   workflow_dispatch:
 
 jobs:
